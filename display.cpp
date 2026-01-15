@@ -136,7 +136,12 @@ void Display::updateVoltage() {
     _tft.setTextSize(4);
     _tft.setCursor(-5, MAIN_Y + 55);
     if (voltage < 100) _tft.print(" ");
-    _tft.print(voltage, 1);
+
+    if (voltage < 10) {
+        _tft.print(0.0f, 1);
+    } else {
+        _tft.print(voltage, 1);
+    }
     _tft.print("V");
     
     _cache.voltage = voltage;
