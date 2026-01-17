@@ -12,22 +12,16 @@
 
 class Display {
 public:
-    // Get singleton instance
     static Display& instance();
     
-    // Initialize display
     void begin();
     
-    // Full redraw of static elements
     void drawStatic();
     
-    // Update dynamic elements (call at refresh rate)
     void update();
     
-    // Force full refresh
     void refresh();
     
-    // Get underlying display for custom drawing
     Adafruit_ST7789& tft() { return _tft; }
 
 private:
@@ -35,12 +29,15 @@ private:
     
     // Individual update methods
     void updateThrottleBar();
+    void updateWarnings();
     void updateVoltage();
+    void updateBattery();
     void updateRpmAmps();
     void updateTemp();
     void updateMode();
+    void updateArmed();
     
-    // Helper to check if value changed
+    // Helper template to check value changes
     template<typename T>
     bool changed(T& cached, T current, T threshold = 0) {
         if (abs(current - cached) > threshold) {

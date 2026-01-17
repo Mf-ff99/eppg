@@ -1,14 +1,14 @@
 /**
- * esc_can.cpp - ESC CAN Communication Implementation
+ * esc_can.cpp - Simple ESC CAN Communication
+ * 
+ * Back to basics - no libcanard, just raw CAN.
  */
 
 #include "esc_can.h"
 #include "state_machine.h"
 #include <Arduino.h>
 
-ESCCan::ESCCan() : _can(CS_PIN) {
-    // CS_PIN comes from can.h
-}
+ESCCan::ESCCan() : _can(CS_PIN) {}
 
 ESCCan& ESCCan::instance() {
     static ESCCan esc;
@@ -16,8 +16,16 @@ ESCCan& ESCCan::instance() {
 }
 
 bool ESCCan::begin() {
-    _can.begin(CAN_BAUDRATE);  // CAN_BAUDRATE from can.h
-    return true;  // MCP2515 begin() returns void on this board
+    const uint8_t PWM_PIN = 27;
+    
+    // Initialize pin to LOW and hold it
+    pinMode(PWM_PIN, OUTPUT);
+    digitalWrite(PWM_PIN, LOW);
+    delayMicroseconds(500);  // Hold LOW for 500µs
+    
+    _can.begin(CAN_BAUDRATE);
+    Serial.println("[CAN] Initialized - ESC should be armed");
+    return true;
 }
 
 void ESCCan::process() {
@@ -26,20 +34,17 @@ void ESCCan::process() {
     
     uint32_t id = _can.packetId();
     
-    // Skip service messages (bit 7 of ID)
+    // Skip service messages
     if ((id >> 7) & 0x01) return;
     
-    // Extract message type (bits 8-23)
     uint16_t msgType = (id >> 8) & 0xFFFF;
     
-    // Read data
     uint8_t data[8];
     uint8_t len = 0;
     while (_can.available() && len < 8) {
         data[len++] = _can.read();
     }
     
-    // Dispatch to handler
     switch (msgType) {
         case Config::DroneCAN::MSG_HEARTBEAT:
             processHeartbeat(data, len);
@@ -53,26 +58,51 @@ void ESCCan::process() {
     }
 }
 
-void ESCCan::sendThrottle(int16_t throttle) {
-    uint32_t id = buildMessageId(Config::DroneCAN::MSG_ESC_CMD);
+void ESCCan::sendThrottle(uint16_t pulseWidthMicros) {
+    // Constrain to valid range (1000-1950µs for CH-300)
+    pulseWidthMicros = constrain(pulseWidthMicros, 1020, 1950);
     
-    // Scale 0-2048 to 14-bit DroneCAN range (0-8191)
-    int16_t scaled = (int32_t)throttle * Config::Throttle::DRONECAN_MAX / Config::Throttle::MAX;
+    _escServo.writeMicroseconds(pulseWidthMicros);
+}
+
+void ESCCan::armServo() {
+    const uint8_t PWM_PIN = 27;
     
-    uint8_t data[3] = {
-        (uint8_t)(scaled & 0xFF),
-        (uint8_t)((scaled >> 8) & 0x3F),
-        (uint8_t)(0xC0 | (_transferId++ & 0x1F))
-    };
-    
-    _can.beginExtendedPacket(id);
-    _can.write(data, 3);
-    _can.endPacket();
+    // Attach servo only when armed
+    if (!_escServo.attached()) {
+        _escServo.attach(PWM_PIN, 950, 1950);  // 950µs min to 1950µs max
+        _escServo.writeMicroseconds(1050);     // Start at min throttle
+        Serial.println("[ESC] Servo attached - armed");
+    }
+}
+
+void ESCCan::disarmServo() {
+    // Detach servo so ESC beeps for user to know it is safe
+    if (_escServo.attached()) {
+        _escServo.detach();
+        Serial.println("[ESC] Servo detached - disarmed");
+    }
 }
 
 void ESCCan::emergencyStop() {
-    sendThrottle(0);
-    Serial.println("[CAN] Emergency stop sent");
+    disarmServo();
+    Serial.println("[ESC] Emergency stop");
+}
+
+void ESCCan::sendHeartbeat() {
+    uint8_t data[7] = {0};
+    uint32_t uptime = millis() / 1000;
+    data[0] = uptime & 0xFF;
+    data[1] = (uptime >> 8) & 0xFF;
+    data[2] = (uptime >> 16) & 0xFF;
+    data[3] = (uptime >> 24) & 0xFF;
+    data[4] = 0;  // health=OK, mode=OPERATIONAL
+    
+    uint32_t id = buildMessageId(Config::DroneCAN::MSG_HEARTBEAT);
+    
+    _can.beginExtendedPacket(id);
+    _can.write(data, 7);
+    _can.endPacket();
 }
 
 uint32_t ESCCan::buildMessageId(uint16_t msgType) const {
@@ -102,7 +132,7 @@ void ESCCan::processInfo1(const uint8_t* data, uint8_t len) {
 }
 
 void ESCCan::processInfo2(const uint8_t* data, uint8_t len) {
-    if (len < 8) return;
+    if (len < 7) return;
     
     ESCTelemetry& esc = SM().esc();
     esc.throttle  = data[0] | (data[1] << 8);
@@ -111,4 +141,6 @@ void ESCCan::processInfo2(const uint8_t* data, uint8_t len) {
     esc.tempCap   = data[5] - 40;
     esc.tempMotor = data[6] - 40;
     esc.lastUpdate = millis();
+    
+    // No debug - just update telemetry
 }

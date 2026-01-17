@@ -28,6 +28,7 @@
 // =============================================================================
 
 namespace {
+    uint32_t lastHeartbeat = 0;
     uint32_t lastThrottleSend = 0;
     uint32_t lastDisplayUpdate = 0;
 }
@@ -44,17 +45,14 @@ void setup() {
     Serial.println("       EPPG     ");
     Serial.println("========================================\n");
     
-    // Initialize CAN first (before display to avoid SPI conflicts)
     Serial.print("[INIT] CAN bus... ");
     CAN().begin();
     Serial.println("OK");
     
-    // Initialize display
     Serial.print("[INIT] Display... ");
     LCD().begin();
     Serial.println("OK");
     
-    // Initialize input handler
     Serial.print("[INIT] Inputs... ");
     Input().begin();
     Serial.println("OK");
@@ -65,6 +63,7 @@ void setup() {
     Serial.println("  +/-   = adjust throttle");
     Serial.println("  M     = cycle flight mode");
     Serial.println("  P     = toggle pot control");
+    Serial.println("  B     = reset battery tracking");
     Serial.println("  ?     = status\n");
 }
 
@@ -78,16 +77,29 @@ void loop() {
     // Always process incoming CAN messages
     CAN().process();
     
+    // Send our heartbeat at 1Hz to announce presence on bus
+    // This triggers ESC to start broadcasting telemetry
+   //  if (now - lastHeartbeat >= 1000) {
+   //      lastHeartbeat = now;
+   //      CAN().sendHeartbeat();
+   //  }
+    
     // Update state machine (safety checks, auto-transitions)
     SM().update();
     
     // Process user input
     Input().process();
     
-    // Send throttle at 50Hz when armed
-    if (SM().isArmed() && (now - lastThrottleSend >= Config::Timing::THROTTLE_SEND)) {
+    // Send throttle commands
+    // When armed: 100hz with actual throttle value
+    // When disarmed: 10Hz with zero throttle (keeps ESC awake for telemetry)
+    // NOTE: Skip if pot is enabled (pot sends directly via input handler)
+    uint32_t throttleInterval = SM().isArmed() ? Config::Timing::THROTTLE_SEND : 100;
+    if (!Input().isPotEnabled() && (now - lastThrottleSend >= throttleInterval)) {
         lastThrottleSend = now;
-        CAN().sendThrottle(SM().throttle());
+        // Send throttle as PWM value
+        uint16_t pwmValue = SM().isArmed() ? (1050 + (SM().throttle() * 900 / 100)) : 950;
+        CAN().sendThrottle(pwmValue);
     }
     
     // Update display at 5Hz

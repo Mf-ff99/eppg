@@ -150,23 +150,55 @@
      }
  }
  
- void sendThrottle(int16_t value) {
-     // Build CAN ID for esc.RawCommand (1030)
-     uint32_t canId = ((uint32_t)16 << 24) | ((uint32_t)MSG_ESC_RAW_CMD << 8) | MY_NODE_ID;
+//  void sendThrottle(int16_t value) {
+//      // Build CAN ID for esc.RawCommand (1030)
+//      uint32_t canId = ((uint32_t)16 << 24) | ((uint32_t)MSG_ESC_RAW_CMD << 8) | MY_NODE_ID;
      
-     // Scale 0-2048 to 14-bit range (0-8191) for DroneCAN
-     // This maps our 1% to actual motor movement
-     int16_t scaled = (int32_t)value * 8191 / 2048;
+//      // Scale 0-2048 to 14-bit range (0-8191) for DroneCAN
+//      // This maps our 1% to actual motor movement
+//      int16_t scaled = (int32_t)value * 8191 / 2048;
      
-     uint8_t data[3];
-     data[0] = scaled & 0xFF;
-     data[1] = (scaled >> 8) & 0x3F;
-     data[2] = 0xC0 | (transferId++ & 0x1F);
+//      uint8_t data[3];
+//      data[0] = scaled & 0xFF;
+//      data[1] = (scaled >> 8) & 0x3F;
+//      data[2] = 0xC0 | (transferId++ & 0x1F);
      
-     mcp.beginExtendedPacket(canId);
-     for (int i = 0; i < 3; i++) mcp.write(data[i]);
-     mcp.endPacket();
- }
+//      mcp.beginExtendedPacket(canId);
+//      for (int i = 0; i < 3; i++) mcp.write(data[i]);
+//      mcp.endPacket();
+//  }
+
+// Send 4 ESC throttle values (0-16383) in one group
+void sendThrottle(int16_t value) {
+    // Build CAN ID for esc.RawCommand (1030)
+    throttle &= 0x3FFF;
+
+    // DroneCAN expects 14-bit throttle in a 2-byte message (MSB first)
+    uint8_t outBytes[2];
+    outBytes[0] = (throttle >> 6) & 0xFF;  // high 8 bits
+    outBytes[1] = ((throttle & 0x3F) << 2); // low 6 bits shifted to upper part of byte
+
+    // --- DEBUG LOGGING ---
+    Serial.print("[DBG] Throttle input: ");
+    Serial.print(throttle);
+    Serial.print(" => Bytes: ");
+    for (int i = 0; i < 2; i++) {
+        if (outBytes[i] < 16) Serial.print("0");
+        Serial.print(outBytes[i], HEX);
+        Serial.print(" ");
+    }
+    Serial.println();
+
+
+    // Send CAN packet
+    mcp.beginExtendedPacket(canId);
+    for (int i = 0; i < 3; i++) mcp.write(data[i]);
+    mcp.endPacket();
+
+    // Log packet confirmation
+    Serial.println("[DEBUG] CAN packet sent.");
+}
+
  
  void processCANMessages() {
      int packetSize = mcp.parsePacket();

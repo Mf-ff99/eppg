@@ -3,7 +3,9 @@
  */
 
 #include "display.h"
+#include "config.h"
 #include "state_machine.h"
+#include <cstring>
 
 using namespace Config;
 using namespace Config::Layout;
@@ -70,10 +72,13 @@ void Display::refresh() {
 
 void Display::update() {
     updateThrottleBar();
+    updateWarnings();
     updateVoltage();
+    updateBattery();
     updateRpmAmps();
     updateTemp();
     updateMode();
+    updateArmed();
 }
 
 void Display::updateThrottleBar() {
@@ -128,6 +133,47 @@ void Display::updateThrottleBar() {
     _cache.armed = ctrl.isArmed();
 }
 
+void Display::updateWarnings() {
+    static const char* lastMsg = nullptr;
+    static bool wasWarning = false;
+    
+    const char* msg = SM().warnings().getMessage();
+    bool hasWarning = (msg != nullptr);
+    
+    // Only update if warning state changed
+    if (msg == lastMsg && hasWarning == wasWarning) return;
+    lastMsg = msg;
+    wasWarning = hasWarning;
+    
+    // Warning area: below throttle bar, full width
+    constexpr int WARNING_Y = BAR_H + 2;
+    constexpr int WARNING_H = 24;
+    
+    if (hasWarning) {
+        // Draw warning background (red for critical, orange for warning)
+        bool critical = SM().warnings().has(Warning::CRITICAL_VOLTAGE);
+        uint16_t bgColor = critical ? RED : ORANGE;
+        
+        _tft.fillRect(0, WARNING_Y, SCREEN_W, WARNING_H, bgColor);
+        
+        // Draw warning text centered
+        _tft.setTextColor(critical ? Config::Colors::BG : TEXT, bgColor);
+        _tft.setTextSize(2);
+        
+        // Center the text
+        int textLen = strlen(msg);
+        int textW = textLen * 12;  // Size 2 = 12px per char
+        int textX = (SCREEN_W - textW) / 2;
+        _tft.setCursor(textX, WARNING_Y + 4);
+        _tft.print(msg);
+    } else {
+        // Clear warning area back to background
+        _tft.fillRect(0, WARNING_Y, SCREEN_W, WARNING_H, BG);
+        // Redraw the divider line
+        _tft.drawFastHLine(0, BAR_H, SCREEN_W, TEXT);
+    }
+}
+
 void Display::updateVoltage() {
     float voltage = SM().esc().voltage;
     if (abs(voltage - _cache.voltage) < 0.1f) return;
@@ -145,6 +191,64 @@ void Display::updateVoltage() {
     _tft.print("V");
     
     _cache.voltage = voltage;
+}
+
+void Display::updateBattery() {
+    static float lastSoc = -1.0f;
+    float soc = SM().batterySOC();
+    
+    // Only update if changed by more than 0.5%
+    if (abs(soc - lastSoc) < 0.5f && lastSoc >= 0) return;
+    lastSoc = soc;
+    
+    // Left div is 160px wide, center everything in it
+    constexpr int DIV_W = 160;
+    constexpr int BAR_W = 140;  // Wider bar
+    constexpr int BAR_H = 18;   // Taller bar
+    constexpr int BAR_X = (DIV_W - BAR_W) / 2;  // Centered: (160-140)/2 = 10
+    
+    // Position below voltage
+    int y = MAIN_Y + 95;
+    
+    // Clear area
+    _tft.fillRect(0, y, DIV_W, 55, BG);
+    
+    // SOC percentage
+    uint16_t socColor = soc > 50 ? GREEN : (soc > 20 ? YELLOW : RED);
+    
+    _tft.setTextColor(TEXT, BG);
+    _tft.setTextSize(2);
+    _tft.setCursor(5, y - 2);
+    if ((int)soc < 100) _tft.print(" ");
+    if ((int)soc < 10) _tft.print(" ");
+    _tft.print((int)soc);
+    _tft.print("%");
+    
+    // Draw battery bar centered
+    int barY = y + 22;
+    int fillW = (int)(BAR_W * soc / 100.0f);
+    
+    // Battery outline
+    _tft.drawRect(BAR_X, barY, BAR_W, BAR_H, TEXT);
+    _tft.fillRect(BAR_X + BAR_W, barY + 4, 4, BAR_H - 8, TEXT);  // Battery tip
+    
+    // Fill
+    if (fillW > 0) {
+        _tft.fillRect(BAR_X + 2, barY + 2, fillW - 4, BAR_H - 4, socColor);
+    }
+    // Clear unfilled portion
+    if (fillW < BAR_W - 4) {
+        _tft.fillRect(BAR_X + 2 + fillW, barY + 2, BAR_W - fillW - 4, BAR_H - 4, BG);
+    }
+}
+
+void Display::updateArmed() {
+    static bool lastArmed = false;
+    bool armed = SM().isArmed();
+    // if (armed == lastArmed) return;
+    lastArmed = armed;
+    
+    _tft.fillCircle(20, MAIN_Y + 15, 10, armed ? GREEN : RED);
 }
 
 void Display::updateRpmAmps() {
@@ -202,8 +306,11 @@ void Display::updateTemp() {
 }
 
 void Display::updateMode() {
+    static bool firstDraw = true;
     FlightMode mode = SM().mode();
-    if (mode == _cache.mode) return;
+    
+    if (!firstDraw && mode == _cache.mode) return;
+    firstDraw = false;
     
     // Clear old mode text
     _tft.fillRect(219, BOTTOM_Y + 18, 100, 30, BG);

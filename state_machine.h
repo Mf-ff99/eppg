@@ -30,6 +30,16 @@ public:
     FlightMode mode() const { return _control.mode; }
     int16_t throttle() const { return _control.throttle; }
     
+    // Battery state
+    float batterySOC() const;           // 0-100%
+    float batteryMAhUsed() const { return _mahConsumed; }
+    float batteryMAhRemaining() const;
+    void resetBatteryTracking();
+    
+    // Warnings
+    const Warnings& warnings() const { return _warnings; }
+    bool hasWarnings() const { return _warnings.any(); }
+    
     // Throttle control
     void setThrottle(int16_t value);
     void setThrottlePercent(int percent);
@@ -54,10 +64,19 @@ private:
     // Safety checks
     bool safeToArm() const;
     void checkSafety();
+    void updateWarnings();
+    
+    // Battery tracking
+    void updateBattery();
     
     ControlState _control;
     ESCTelemetry _esc;
+    Warnings _warnings;
     uint32_t _lastSafetyCheck = 0;
+    
+    // Battery coulomb counting
+    float _mahConsumed = 0.0f;
+    uint32_t _lastBatteryUpdate = 0;
 };
 
 // Global accessor for convenience

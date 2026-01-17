@@ -26,7 +26,7 @@ void InputHandler::begin() {
 void InputHandler::process() {
     processSerial();
     processButtons();
-    if (_potEnabled) {
+    if (Throttle::POT_ENABLE) {
         processPotentiometer();
     }
 }
@@ -73,10 +73,15 @@ void InputHandler::processSerial() {
             break;
             
         // Toggle potentiometer
-        case 'p': case 'P':
-            _potEnabled = !_potEnabled;
-            Serial.print("[Input] Pot control: ");
-            Serial.println(_potEnabled ? "ON" : "OFF");
+        // case 'p': case 'P':
+        //     _potEnabled = !_potEnabled;
+        //     Serial.print("[Input] Pot control: ");
+        //     Serial.println(_potEnabled ? "ON" : "OFF");
+        //     break;
+            
+        // Reset battery tracking (use after recharge)
+        case 'b': case 'B':
+            SM().resetBatteryTracking();
             break;
             
         // Debug info
@@ -86,8 +91,12 @@ void InputHandler::processSerial() {
             Serial.print("Mode: "); Serial.println(SM().modeString());
             Serial.print("Throttle: "); Serial.println(SM().throttle());
             Serial.print("Voltage: "); Serial.println(SM().esc().voltage);
+            Serial.print("Current: "); Serial.print(SM().esc().current / 10.0f); Serial.println("A");
             Serial.print("RPM: "); Serial.println(SM().esc().speed);
             Serial.print("Temp: "); Serial.println(SM().esc().tempMOS);
+            Serial.print("Battery SOC: "); Serial.print(SM().batterySOC()); Serial.println("%");
+            Serial.print("mAh Used: "); Serial.println(SM().batteryMAhUsed());
+            Serial.print("mAh Remaining: "); Serial.println(SM().batteryMAhRemaining());
             break;
     }
 }
@@ -98,7 +107,7 @@ void InputHandler::processButtons() {
     // Debounce check
     if (now - _lastButtonPress < Timing::INPUT_DEBOUNCE) return;
     
-    // Future: Add button handling
+    // button handling
     // if (digitalRead(Pins::BTN_ARM) == LOW) {
     //     _lastButtonPress = now;
     //     if (SM().isArmed()) {
@@ -126,12 +135,20 @@ void InputHandler::processPotentiometer() {
     }
     int16_t avg = sum / POT_SAMPLES;
     
-    // Only update if significant change (noise threshold)
-    if (abs(avg - _potValue) > 10) {
+    // Only update if pot value changed (noise threshold of 1 ADC count)
+    if (abs(avg - _potValue) > 1) {
         _potValue = avg;
         
-        // Map 0-1023 to throttle range
-        int16_t throttle = map(_potValue, 0, 1023, Throttle::MIN, Throttle::MAX);
-        SM().setThrottle(throttle);
+        // Map 0-1023 ADC to 1000-1950µs PWM (fine granularity)
+        uint16_t pulseWidth = 1020 + (_potValue * 950 / 1023);
+        
+        // Also calculate throttle percentage for display (0-100%)
+        uint16_t throttlePercent = (_potValue * 100) / 1023;
+        
+        // Send PWM directly to ESC
+        CAN().sendThrottle(pulseWidth);
+        
+        // Update state machine with throttle percent for display
+        SM().setThrottlePercent(throttlePercent);
     }
 }

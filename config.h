@@ -17,14 +17,14 @@ namespace Pins {
     // Display (software SPI to avoid CAN conflict)
     constexpr uint8_t TFT_CS   = 13;
     constexpr uint8_t TFT_DC   = 9;
-    constexpr uint8_t TFT_MOSI = 11;  // NOT pin 15 (SPI1 conflict with CAN)
+    constexpr uint8_t TFT_MOSI = 11;
     constexpr uint8_t TFT_SCK  = 6;
     constexpr int8_t  TFT_RST  = -1;
     
-    // Potentiometer (future use)
+    // Potentiometer
     constexpr uint8_t POT      = 26;  // A0 on RP2040
     
-    // Buttons (future use)
+    // Buttons
     constexpr uint8_t BTN_ARM  = 24;
     constexpr uint8_t BTN_MODE = 25;
 }
@@ -50,9 +50,9 @@ namespace DroneCAN {
 
 namespace Throttle {
     constexpr int16_t MIN          = 0;
-    constexpr int16_t MAX          = 2048;   // XC native range
-    constexpr int16_t DRONECAN_MAX = 8191;   // 14-bit DroneCAN range
-    constexpr int16_t STEP         = 20;     // Adjustment step size
+    constexpr int16_t MAX          = 100;    // 0-100% throttle
+    constexpr int16_t STEP         = 1;      // 1% step
+    constexpr bool POT_ENABLE      = true;
 }
 
 // =============================================================================
@@ -60,7 +60,7 @@ namespace Throttle {
 // =============================================================================
 
 namespace Timing {
-    constexpr uint32_t THROTTLE_SEND   = 20;   // 50Hz throttle commands
+    constexpr uint32_t THROTTLE_SEND   = 10;   // 100Hz throttle commands
     constexpr uint32_t DISPLAY_UPDATE  = 200;  // 5Hz display refresh
     constexpr uint32_t HEARTBEAT_TIMEOUT = 2000; // ESC heartbeat timeout
     constexpr uint32_t INPUT_DEBOUNCE  = 50;   // Button debounce
@@ -82,6 +82,18 @@ namespace Layout {
     
     constexpr int BOTTOM_Y   = 190;   // Bottom row start
     constexpr int BOTTOM_H   = 50;    // Bottom row height
+}
+
+// =============================================================================
+// BATTERY
+// =============================================================================
+
+namespace Battery {
+    constexpr float CAPACITY_MAH    = 30000.0f;  // 30Ah battery
+    constexpr float VOLTAGE_FULL    = 104.4f;    // 100% SoC
+    constexpr float VOLTAGE_EMPTY   = 84.0f;     // 0% SoC
+    constexpr float VOLTAGE_RANGE   = VOLTAGE_FULL - VOLTAGE_EMPTY;
+    constexpr float VOLTAGE_WARNING = 90.0f;
 }
 
 // =============================================================================

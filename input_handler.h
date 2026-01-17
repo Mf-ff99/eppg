@@ -20,8 +20,8 @@ public:
     void process();
     
     // Enable/disable potentiometer control
-    void setPotEnabled(bool enabled) { _potEnabled = enabled; }
-    bool isPotEnabled() const { return _potEnabled; }
+    void setPotEnabled(bool enabled) { /* Use Config::Throttle::POT_ENABLE instead */ }
+    bool isPotEnabled() const { return Config::Throttle::POT_ENABLE; }
 
 private:
     InputHandler() = default;
@@ -32,12 +32,11 @@ private:
     void processPotentiometer();
     
     // Button state
-    bool _potEnabled = false;
     uint32_t _lastButtonPress = 0;
     
     // Potentiometer smoothing
     int16_t _potValue = 0;
-    static constexpr int POT_SAMPLES = 8;
+    static constexpr int POT_SAMPLES = 2;
     int16_t _potBuffer[POT_SAMPLES] = {0};
     uint8_t _potIndex = 0;
 };

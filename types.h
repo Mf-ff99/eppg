@@ -21,8 +21,7 @@ enum class SystemState : uint8_t {
 enum class FlightMode : uint8_t {
     MANUAL,     // Direct throttle control
     CRUISE,     // Maintain current throttle
-    ALT_HOLD,   // Maintain altitude (future)
-    RTH         // Return to home (future)
+    ALT_HOLD,   // Maintain altitude
 };
 
 enum class ESCMode : uint8_t {
@@ -131,4 +130,39 @@ enum class Event : uint8_t {
     ESC_ERROR,
     LOW_VOLTAGE,
     OVERHEAT
+};
+
+// =============================================================================
+// WARNINGS
+// =============================================================================
+
+enum class Warning : uint8_t {
+    NONE            = 0,
+    LOW_VOLTAGE     = (1 << 0),  // Battery voltage below threshold
+    CRITICAL_VOLTAGE= (1 << 1),  // Battery critically low
+    OVERHEAT_MOS    = (1 << 2),  // MOSFET overheating
+    OVERHEAT_MOTOR  = (1 << 3),  // Motor overheating
+    ESC_COMM_LOST   = (1 << 4),  // ESC communication lost
+    LOW_BATTERY_SOC = (1 << 5),  // Battery SOC low
+};
+
+struct Warnings {
+    uint8_t flags = 0;
+    
+    void set(Warning w)   { flags |= static_cast<uint8_t>(w); }
+    void clear(Warning w) { flags &= ~static_cast<uint8_t>(w); }
+    void clearAll()       { flags = 0; }
+    bool has(Warning w) const { return flags & static_cast<uint8_t>(w); }
+    bool any() const      { return flags != 0; }
+    
+    // Get highest priority warning message
+    const char* getMessage() const {
+        if (has(Warning::CRITICAL_VOLTAGE)) return "!! LAND NOW !!";
+        if (has(Warning::ESC_COMM_LOST))    return "! ESC D/C !";
+        if (has(Warning::LOW_VOLTAGE))      return "!LOW VOLTAGE !";
+        if (has(Warning::OVERHEAT_MOS))     return "! ESC OVERHEAT !";
+        if (has(Warning::OVERHEAT_MOTOR))   return "!! MOTOR OVER TEMP !!";
+        if (has(Warning::LOW_BATTERY_SOC))  return "! LOW BATT MAH !";
+        return nullptr;
+    }
 };

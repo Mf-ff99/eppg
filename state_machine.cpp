@@ -3,6 +3,7 @@
  */
 
 #include "state_machine.h"
+#include "esc_can.h"
 #include <Arduino.h>
 
 StateMachine& StateMachine::instance() {
@@ -40,7 +41,7 @@ void StateMachine::processEvent(Event event) {
             
         case Event::OVERHEAT:
             Serial.println("[SM] Overheat detected!");
-            // Could auto-reduce throttle here
+            // Could auto-reduce throttle here or do other safety things
             break;
             
         case Event::LOW_VOLTAGE:
@@ -54,6 +55,12 @@ void StateMachine::processEvent(Event event) {
 
 void StateMachine::update() {
     uint32_t now = millis();
+    
+    // Update battery coulomb counting
+    updateBattery();
+    
+    // Update warnings (every loop for responsiveness)
+    updateWarnings();
     
     // Periodic safety checks (every 500ms)
     if (now - _lastSafetyCheck >= 500) {
@@ -85,6 +92,7 @@ void StateMachine::setThrottlePercent(int percent) {
 void StateMachine::adjustThrottle(int delta) {
     setThrottle(_control.throttle + delta);
     Serial.print("[SM] Throttle: "); Serial.println(_control.throttle);
+    Serial.print("Throttle: "); Serial.println(_esc.throttle);
 }
 
 void StateMachine::setMode(FlightMode mode) {
@@ -93,7 +101,7 @@ void StateMachine::setMode(FlightMode mode) {
 }
 
 void StateMachine::cycleMode() {
-    uint8_t next = (static_cast<uint8_t>(_control.mode) + 1) % 4;
+    uint8_t next = (static_cast<uint8_t>(_control.mode) + 1) % 3;
     setMode(static_cast<FlightMode>(next));
 }
 
@@ -140,6 +148,59 @@ void StateMachine::checkSafety() {
     }
 }
 
+void StateMachine::updateWarnings() {
+    using namespace Config::Battery;
+    
+    // Only check warnings if we have valid ESC data
+    if (!_esc.isFresh()) {
+        _warnings.set(Warning::ESC_COMM_LOST);
+    } else {
+        _warnings.clear(Warning::ESC_COMM_LOST);
+        
+        // Voltage warnings
+        if (_esc.voltage > 40) {  // Only check if we have valid voltage
+            if (_esc.voltage <= VOLTAGE_EMPTY) {
+                _warnings.set(Warning::CRITICAL_VOLTAGE);
+                _warnings.set(Warning::LOW_VOLTAGE);
+            } else if (_esc.voltage <= VOLTAGE_WARNING) {  // 93V warning threshold
+                _warnings.clear(Warning::CRITICAL_VOLTAGE);
+                _warnings.set(Warning::LOW_VOLTAGE);
+            } else {
+                _warnings.clear(Warning::CRITICAL_VOLTAGE);
+                _warnings.clear(Warning::LOW_VOLTAGE);
+            }
+        }
+        
+        // Temperature warnings
+        if (_esc.tempMOS > 80) {
+            _warnings.set(Warning::OVERHEAT_MOS);
+        } else if (_esc.tempMOS < 75) {  // Hysteresis
+            _warnings.clear(Warning::OVERHEAT_MOS);
+        }
+        
+        if (_esc.tempMotor > 100) {
+            _warnings.set(Warning::OVERHEAT_MOTOR);
+        } else if (_esc.tempMotor < 90) {
+            _warnings.clear(Warning::OVERHEAT_MOTOR);
+        }
+        
+        // Battery SOC warning
+        float soc = batterySOC();
+        if (soc < 15) {
+            _warnings.set(Warning::LOW_BATTERY_SOC);
+        } else if (soc > 20) {
+            _warnings.clear(Warning::LOW_BATTERY_SOC);
+        }
+
+        // ESC d/c loss warning
+        if (!_esc.isFresh()) {
+            _warnings.set(Warning::ESC_COMM_LOST);
+        } else {
+            _warnings.clear(Warning::ESC_COMM_LOST);
+        }
+    }
+}
+
 bool StateMachine::canTransition(SystemState from, SystemState to) const {
     // Define valid transitions
     switch (from) {
@@ -158,9 +219,12 @@ bool StateMachine::canTransition(SystemState from, SystemState to) const {
 void StateMachine::onEnterState(SystemState newState) {
     switch (newState) {
         case SystemState::ARMED:
-            // Could trigger arming sound/LED here
+            // Attach servo when armed
+            CAN().armServo();
             break;
         case SystemState::DISARMED:
+            // Detach servo when disarmed
+            CAN().disarmServo();
             _control.throttle = 0;
             break;
         case SystemState::ERROR:
@@ -191,7 +255,76 @@ const char* StateMachine::modeString() const {
         case FlightMode::MANUAL:   return "MANUAL";
         case FlightMode::CRUISE:   return "CRUISE";
         case FlightMode::ALT_HOLD: return "ALT HOLD";
-        case FlightMode::RTH:      return "RTH";
     }
     return "???";
+}
+
+// =============================================================================
+// BATTERY TRACKING
+// =============================================================================
+
+void StateMachine::updateBattery() {
+    uint32_t now = millis();
+    
+    // First call - initialize timestamp
+    if (_lastBatteryUpdate == 0) {
+        _lastBatteryUpdate = now;
+        return;
+    }
+    
+    // Calculate time delta in hours
+    uint32_t deltaMs = now - _lastBatteryUpdate;
+    _lastBatteryUpdate = now;
+    
+    // Only accumulate if we have valid current data and ESC is responding
+    if (!_esc.isFresh()) return;
+    
+    // Current is in 0.1A units, convert to Amps
+    float currentAmps = _esc.current / 10.0f;
+    
+    // mAh = Amps * hours * 1000
+    // deltaMs / 3600000 = hours
+    float mahDelta = currentAmps * (deltaMs / 3600000.0f) * 1000.0f;
+    _mahConsumed += mahDelta;
+}
+
+float StateMachine::batterySOC() const {
+    // Combine voltage-based and coulomb counting estimates
+    // Weight: 30% voltage, 70% coulomb counting (coulomb is more accurate during use)
+    
+    using namespace Config::Battery;
+    
+    // Voltage-based SOC (0-100)
+    float voltageSoc = 0.0f;
+    if (_esc.voltage >= VOLTAGE_FULL) {
+        voltageSoc = 100.0f;
+    } else if (_esc.voltage <= VOLTAGE_EMPTY) {
+        voltageSoc = 0.0f;
+    } else {
+        voltageSoc = ((_esc.voltage - VOLTAGE_EMPTY) / VOLTAGE_RANGE) * 100.0f;
+    }
+    
+    // Coulomb counting SOC (0-100)
+    float coulombSoc = ((CAPACITY_MAH - _mahConsumed) / CAPACITY_MAH) * 100.0f;
+    coulombSoc = constrain(coulombSoc, 0.0f, 100.0f);
+    
+    // If we haven't used much power yet, rely more on voltage
+    // As we use more power, rely more on coulomb counting
+    float usageRatio = _mahConsumed / CAPACITY_MAH;  // 0 to 1
+    float voltageWeight = 0.7f - (usageRatio * 0.5f);  // 0.7 -> 0.2 as battery depletes
+    voltageWeight = constrain(voltageWeight, 0.2f, 0.7f);
+    
+    float soc = (voltageSoc * voltageWeight) + (coulombSoc * (1.0f - voltageWeight));
+    return constrain(soc, 0.0f, 100.0f);
+}
+
+float StateMachine::batteryMAhRemaining() const {
+    float remaining = Config::Battery::CAPACITY_MAH - _mahConsumed;
+    return max(0.0f, remaining);
+}
+
+void StateMachine::resetBatteryTracking() {
+    _mahConsumed = 0.0f;
+    _lastBatteryUpdate = millis();
+    Serial.println("[SM] Battery tracking reset");
 }
