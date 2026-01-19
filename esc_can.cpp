@@ -7,6 +7,7 @@
 #include "esc_can.h"
 #include "state_machine.h"
 #include <Arduino.h>
+#include "config.h"
 
 ESCCan::ESCCan() : _can(CS_PIN) {}
 
@@ -15,12 +16,10 @@ ESCCan& ESCCan::instance() {
     return esc;
 }
 
-bool ESCCan::begin() {
-    const uint8_t PWM_PIN = 27;
-    
+bool ESCCan::begin() {    
     // Initialize pin to LOW and hold it
-    pinMode(PWM_PIN, OUTPUT);
-    digitalWrite(PWM_PIN, LOW);
+    pinMode(Config::Pins::PWM_PIN, OUTPUT);
+    digitalWrite(Config::Pins::PWM_PIN, LOW);
     delayMicroseconds(500);  // Hold LOW for 500µs
     
     _can.begin(CAN_BAUDRATE);
@@ -66,11 +65,9 @@ void ESCCan::sendThrottle(uint16_t pulseWidthMicros) {
 }
 
 void ESCCan::armServo() {
-    const uint8_t PWM_PIN = 27;
-    
-    // Attach servo only when armed
-    if (!_escServo.attached()) {
-        _escServo.attach(PWM_PIN, 950, 1950);  // 950µs min to 1950µs max
+    // Attach servo only when armed, and if the POT is at 0
+    if (!_escServo.attached() && SM().throttle() == 0) {
+        _escServo.attach(Config::Pins::PWM_PIN, 950, 1950);  // 950µs min to 1950µs max
         _escServo.writeMicroseconds(1050);     // Start at min throttle
         Serial.println("[ESC] Servo attached - armed");
     }
@@ -79,6 +76,7 @@ void ESCCan::armServo() {
 void ESCCan::disarmServo() {
     // Detach servo so ESC beeps for user to know it is safe
     if (_escServo.attached()) {
+        _escServo.writeMicroseconds(1020);
         _escServo.detach();
         Serial.println("[ESC] Servo detached - disarmed");
     }

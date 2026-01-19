@@ -112,6 +112,16 @@ bool StateMachine::safeToArm() const {
         return false;
     }
     
+    // Check potentiometer is near zero (if pot control is enabled)
+    if (Config::Throttle::POT_ENABLE) {
+        int potValue = analogRead(Config::Pins::POT);
+        Serial.print("[SM] Pot value: "); Serial.println(potValue);
+        if (potValue > 50) {  // Allow small noise margin
+            Serial.println("[SM] Cannot arm - move throttle to zero");
+            return false;
+        }
+    }
+    
     // Check ESC is responding (getting telemetry)
     if (!_esc.isFresh()) {
         Serial.println("[SM] Cannot arm - no ESC data");

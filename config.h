@@ -23,6 +23,7 @@ namespace Pins {
     
     // Potentiometer
     constexpr uint8_t POT      = 26;  // A0 on RP2040
+    constexpr uint8_t PWM_PIN = 27;
     
     // Buttons
     constexpr uint8_t BTN_ARM  = 24;
