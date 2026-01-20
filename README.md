@@ -24,3 +24,10 @@ Electric Paramotor throttle controller using DroneCAN protocol.
 | SCK    | 6   | Clock
 | 5v     | USB | power
 | GND    | GND | ground 
+
+### POT pinout
+| Signal | Pin  | Notes |
+|--------|------|-------|
+| 3.3v   |3.3v  |       
+| GND    |GND   |       
+| Analog |A0(26)| 
