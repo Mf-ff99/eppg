@@ -91,9 +91,7 @@ void loop() {
     Input().process();
     
     // Send throttle commands
-    // When armed: 100hz with actual throttle value
-    // When disarmed: 10Hz with zero throttle (keeps ESC awake for telemetry)
-    // NOTE: Skip if pot is enabled (pot sends directly via input handler)
+    // @mark: we need to be sending the throttle value from _control.throttle to be more precise and safe
     uint32_t throttleInterval = SM().isArmed() ? Config::Timing::THROTTLE_SEND : 100;
     if (!Input().isPotEnabled() && (now - lastThrottleSend >= throttleInterval)) {
         lastThrottleSend = now;

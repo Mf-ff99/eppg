@@ -58,10 +58,41 @@ void ESCCan::process() {
 }
 
 void ESCCan::sendThrottle(uint16_t pulseWidthMicros) {
-    // Constrain to valid range (1000-1950µs for CH-300)
+    // Constrain to valid range (1020-1950µs)
     pulseWidthMicros = constrain(pulseWidthMicros, 1020, 1950);
     
-    _escServo.writeMicroseconds(pulseWidthMicros);
+    // Map 1020-1950µs to 0-2047 (ESC working range)
+    int16_t throttle = (int32_t)(pulseWidthMicros - 1020) * 2047 / (1950 - 1020);
+    
+    // DSDL format for int14[<=20]:
+    // - 5 bits: array length (1)
+    // - 14 bits: throttle value (little-endian bit packing)
+    // Total: 19 bits = 3 bytes payload + tail byte
+    
+    uint8_t data[4];
+    
+    // Pack: arrayLen(5 bits) + throttle(14 bits) = 19 bits
+    // Byte 0: [throttle bits 2:0][arrayLen 4:0] = [thr2:0 (3 bits)][00001 (5 bits)]
+    // Byte 1: [throttle bits 10:3]
+    // Byte 2: [padding][throttle bits 13:11]
+    
+    data[0] = (1) | ((throttle & 0x07) << 5);      // arrayLen=1, throttle bits 0-2
+    data[1] = (throttle >> 3) & 0xFF;              // throttle bits 3-10
+    data[2] = (throttle >> 11) & 0x07;             // throttle bits 11-13
+    data[3] = 0xC0 | (_transferId++ & 0x1F);       // tail byte
+    
+    uint32_t id = buildMessageId(Config::DroneCAN::MSG_ESC_CMD);
+    
+    _can.beginExtendedPacket(id);
+    _can.write(data, 4);
+    _can.endPacket();
+    
+    // Debug
+    Serial.print("TX: "); Serial.print(pulseWidthMicros); 
+    Serial.print("µs -> "); Serial.print(throttle);
+    Serial.print(" ["); 
+    for(int i=0; i<4; i++) { Serial.print(data[i], HEX); Serial.print(" "); }
+    Serial.println("]");
 }
 
 void ESCCan::armServo() {
@@ -83,6 +114,7 @@ void ESCCan::disarmServo() {
 }
 
 void ESCCan::emergencyStop() {
+    sendThrottle(950);
     disarmServo();
     Serial.println("[ESC] Emergency stop");
 }

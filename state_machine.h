@@ -30,6 +30,10 @@ public:
     FlightMode mode() const { return _control.mode; }
     int16_t throttle() const { return _control.throttle; }
     
+    // Pot value (raw ADC 0-1023)
+    int16_t potValue() const { return _potValue; }
+    void setPotValue(int16_t value) { _potValue = value; }
+    
     // Battery state
     float batterySOC() const;           // 0-100%
     float batteryMAhUsed() const { return _mahConsumed; }
@@ -73,6 +77,9 @@ private:
     ESCTelemetry _esc;
     Warnings _warnings;
     uint32_t _lastSafetyCheck = 0;
+    
+    // Pot value (raw ADC 0-1023)
+    int16_t _potValue = 0;
     
     // Battery coulomb counting
     float _mahConsumed = 0.0f;

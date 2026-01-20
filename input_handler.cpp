@@ -119,9 +119,7 @@ void InputHandler::processButtons() {
 }
 
 void InputHandler::processPotentiometer() {
-    if (!SM().isArmed()) return;
-    
-    // Read and smooth potentiometer
+    // Read and smooth potentiometer (always, for safety checks)
     int raw = analogRead(Pins::POT);
     
     // Add to circular buffer
@@ -135,20 +133,32 @@ void InputHandler::processPotentiometer() {
     }
     int16_t avg = sum / POT_SAMPLES;
     
-    // Only update if pot value changed (noise threshold of 1 ADC count)
-    if (abs(avg - _potValue) > 1) {
-        _potValue = avg;
-        
-        // Map 0-1023 ADC to 1000-1950µs PWM (fine granularity)
-        uint16_t pulseWidth = 1020 + (_potValue * 950 / 1023);
-        
-        // Also calculate throttle percentage for display (0-100%)
-        uint16_t throttlePercent = (_potValue * 100) / 1023;
-        
-        // Send PWM directly to ESC
-        CAN().sendThrottle(pulseWidth);
-        
-        // Update state machine with throttle percent for display
-        SM().setThrottlePercent(throttlePercent);
+    // set global pot value for global safeties
+    SM().setPotValue(avg);
+    _potValue = avg;
+    
+    // Only send throttle commands when armed
+    if (!SM().isArmed()) return;
+    
+    // Deadband at low end to prevent motor twitching at idle
+    const int16_t DEADBAND = 20;  // ~2% of pot range
+    
+    uint16_t pulseWidth;
+    uint16_t throttlePercent;
+    
+    if (_potValue < DEADBAND) {
+        // Below deadband = true zero
+        pulseWidth = 1020;
+        throttlePercent = 0;
+    } else {
+        // Map DEADBAND-1023 to 1040-1475µs
+        pulseWidth = 1040 + ((_potValue - DEADBAND) * 435 / (1023 - DEADBAND));
+        throttlePercent = ((_potValue - DEADBAND) * 100) / (1023 - DEADBAND);
     }
+    
+    // Send to ESC
+    CAN().sendThrottle(pulseWidth);
+    
+    // Update throttle state
+    SM().setThrottlePercent(throttlePercent);
 }

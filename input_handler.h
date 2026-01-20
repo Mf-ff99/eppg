@@ -36,7 +36,7 @@ private:
     
     // Potentiometer smoothing
     int16_t _potValue = 0;
-    static constexpr int POT_SAMPLES = 2;
+    static constexpr int POT_SAMPLES = 3;
     int16_t _potBuffer[POT_SAMPLES] = {0};
     uint8_t _potIndex = 0;
 };

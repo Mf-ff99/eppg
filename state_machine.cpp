@@ -48,6 +48,10 @@ void StateMachine::processEvent(Event event) {
             Serial.println("[SM] Low voltage warning!");
             break;
             
+        case Event::HIGH_THROTTLE:
+            Serial.println("[SM] High throttle warning!");
+            break;
+            
         default:
             break;
     }
@@ -106,30 +110,35 @@ void StateMachine::cycleMode() {
 }
 
 bool StateMachine::safeToArm() const {
-    // Check throttle is at zero
-    if (_control.throttle != 0) {
+    // Check throttle is at zero, this only works for serial control mode
+    if (_control.throttle != 0 && !isArmed()) {
         Serial.println("[SM] Cannot arm - throttle not zero");
         return false;
     }
+
+    // // if pot is greater than 40 and we are unarmed, return false
+    // if (_potValue > 40 && !isArmed()) {
+    //     Serial.println("[SM] Cannot arm - pot value is too high");
+    //     return false;
+    // }
     
     // Check potentiometer is near zero (if pot control is enabled)
     if (Config::Throttle::POT_ENABLE) {
-        int potValue = analogRead(Config::Pins::POT);
-        Serial.print("[SM] Pot value: "); Serial.println(potValue);
-        if (potValue > 50) {  // Allow small noise margin
+        Serial.print("[SM] Pot value: "); Serial.println(_potValue);
+        if (_potValue > 50) {  // Allow small noise margin
             Serial.println("[SM] Cannot arm - move throttle to zero");
             return false;
         }
     }
     
     // Check ESC is responding (getting telemetry)
-    if (!_esc.isFresh()) {
+    if (!_esc.isFresh() && !isArmed()) {
         Serial.println("[SM] Cannot arm - no ESC data");
         return false;
     }
     
     // Check temperature (if we have temp data)
-    if (_esc.tempMOS > 80) {
+    if (_esc.tempMOS > 80 && !isArmed()) {
         Serial.println("[SM] Cannot arm - ESC overheated");
         return false;
     }
@@ -207,6 +216,16 @@ void StateMachine::updateWarnings() {
             _warnings.set(Warning::ESC_COMM_LOST);
         } else {
             _warnings.clear(Warning::ESC_COMM_LOST);
+        }
+
+        // high throttle warning if throttle is greater than 40 and user tries to arm
+        if (!isArmed() && _potValue > 40) {
+            _warnings.set(Warning::HIGH_THROTTLE);
+            Serial.println("[SM] High throttle warning!");
+            // print the throttle value
+            Serial.print("[SM] Throttle at throttle warning: "); Serial.println(_control.throttle);
+        } else {
+            _warnings.clear(Warning::HIGH_THROTTLE);
         }
     }
 }

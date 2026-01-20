@@ -129,7 +129,8 @@ enum class Event : uint8_t {
     ESC_TIMEOUT,
     ESC_ERROR,
     LOW_VOLTAGE,
-    OVERHEAT
+    OVERHEAT,
+    HIGH_THROTTLE,
 };
 
 // =============================================================================
@@ -139,11 +140,12 @@ enum class Event : uint8_t {
 enum class Warning : uint8_t {
     NONE            = 0,
     LOW_VOLTAGE     = (1 << 0),  // Battery voltage below threshold
-    CRITICAL_VOLTAGE= (1 << 1),  // Battery critically low
-    OVERHEAT_MOS    = (1 << 2),  // MOSFET overheating
-    OVERHEAT_MOTOR  = (1 << 3),  // Motor overheating
-    ESC_COMM_LOST   = (1 << 4),  // ESC communication lost
-    LOW_BATTERY_SOC = (1 << 5),  // Battery SOC low
+    HIGH_THROTTLE   = (1 << 2),  // Throttle is too high to arm
+    CRITICAL_VOLTAGE= (1 << 3),  // Battery critically low
+    OVERHEAT_MOS    = (1 << 4),  // MOSFET overheating
+    OVERHEAT_MOTOR  = (1 << 5),  // Motor overheating
+    ESC_COMM_LOST   = (1 << 6),  // ESC communication lost
+    LOW_BATTERY_SOC = (1 << 7),  // Battery SOC low
 };
 
 struct Warnings {
@@ -163,6 +165,7 @@ struct Warnings {
         if (has(Warning::OVERHEAT_MOS))     return "! ESC OVERHEAT !";
         if (has(Warning::OVERHEAT_MOTOR))   return "!! MOTOR OVER TEMP !!";
         if (has(Warning::LOW_BATTERY_SOC))  return "! LOW BATT MAH !";
+        if (has(Warning::HIGH_THROTTLE))    return "! ARMING DENIED !";
         return nullptr;
     }
 };
