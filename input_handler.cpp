@@ -6,8 +6,10 @@
 #include "state_machine.h"
 #include "esc_can.h"
 #include <Arduino.h>
+#include "config.h"
 
 using namespace Config;
+using namespace Config::Throttle;
 
 InputHandler& InputHandler::instance() {
     static InputHandler handler;
@@ -141,24 +143,21 @@ void InputHandler::processPotentiometer() {
     if (!SM().isArmed()) return;
     
     // Deadband at low end to prevent motor twitching at idle
-    const int16_t DEADBAND = 20;  // ~2% of pot range
+    const int16_t DEADBAND = PWM_DEADBAND;  // ~2% of pot range
     
     uint16_t pulseWidth;
     uint16_t throttlePercent;
     
+    uint16_t throttlePercent;
+    
     if (_potValue < DEADBAND) {
         // Below deadband = true zero
-        pulseWidth = 1020;
         throttlePercent = 0;
     } else {
-        // Map DEADBAND-1023 to 1040-1475µs
-        pulseWidth = 1040 + ((_potValue - DEADBAND) * 435 / (1023 - DEADBAND));
+        // Map DEADBAND-1023 to 0-100%
         throttlePercent = ((_potValue - DEADBAND) * 100) / (1023 - DEADBAND);
     }
     
-    // Send to ESC
-    CAN().sendThrottle(pulseWidth);
-    
-    // Update throttle state
+    // Update state machine - main loop handles sending to CAN
     SM().setThrottlePercent(throttlePercent);
 }

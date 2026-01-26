@@ -90,13 +90,12 @@ void loop() {
     // Process user input
     Input().process();
     
-    // Send throttle commands
-    // @mark: we need to be sending the throttle value from _control.throttle to be more precise and safe
+    // Send throttle commands from state machine (single source of truth)
     uint32_t throttleInterval = SM().isArmed() ? Config::Timing::THROTTLE_SEND : 100;
-    if (!Input().isPotEnabled() && (now - lastThrottleSend >= throttleInterval)) {
+    if (now - lastThrottleSend >= throttleInterval) {
         lastThrottleSend = now;
-        // Send throttle as PWM value
-        uint16_t pwmValue = SM().isArmed() ? (1050 + (SM().throttle() * 900 / 100)) : 950;
+        // Convert throttle percent (0-100) to PWM value (1020-1500µs)
+        uint16_t pwmValue = SM().isArmed() ? (1020 + (SM().throttle() * 480 / 100)) : 950;
         CAN().sendThrottle(pwmValue);
     }
     
