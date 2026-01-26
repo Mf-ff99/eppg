@@ -17,13 +17,13 @@ Electric Paramotor throttle controller using DroneCAN protocol.
 
 ### Display (Software SPI)
 | Signal | Pin | Notes |
-|--------|-----|-------|
-| CS     | 13  | Chip select
-| DC     | 9   | Data/Command
-| MOSI   | 11  | 
-| SCK    | 6   | Clock
-| 5v     | USB | power
-| GND    | GND | ground 
+|--------|------|-------|
+| CS     | 13   | Chip select
+| DC     | 9    | Data/Command
+| MOSI   | 11   | 
+| SCK    | 6    | Clock
+| 5v     | USB  | power
+| GND    | GND  | ground 
 
 ### POT pinout
 | Signal | Pin  | Notes |
