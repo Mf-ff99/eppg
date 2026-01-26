@@ -23,7 +23,7 @@ namespace Pins {
     
     // Potentiometer
     constexpr uint8_t POT      = 26;  // A0 on RP2040
-    constexpr uint8_t PWM_PIN = 27;
+    constexpr uint8_t PWM_PIN  = 27;
     
     // Buttons
     constexpr uint8_t BTN_ARM  = 24;
@@ -54,6 +54,11 @@ namespace Throttle {
     constexpr int16_t MAX          = 100;    // 0-100% throttle
     constexpr int16_t STEP         = 1;      // 1% step
     constexpr bool POT_ENABLE      = true;
+
+    // pwm
+    constexpr int16_t PWM_MIN          = 1020;
+    constexpr int16_t PWM_MAX          = 1950;
+    constexpr int16_t PWM_DEADBAND     = 20;
 }
 
 // =============================================================================
