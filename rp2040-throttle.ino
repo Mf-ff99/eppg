@@ -94,7 +94,7 @@ void loop() {
     uint32_t throttleInterval = SM().isArmed() ? Config::Timing::THROTTLE_SEND : 100;
     if (now - lastThrottleSend >= throttleInterval) {
         lastThrottleSend = now;
-        // Convert throttle percent (0-100) to PWM value (1020-1500µs)
+        // Convert throttle percent (0-100) to PWM
         uint16_t pwmValue = SM().isArmed() ? (1020 + (SM().throttle() * 480 / 100)) : 950;
         CAN().sendThrottle(pwmValue);
     }

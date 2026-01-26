@@ -146,7 +146,6 @@ void InputHandler::processPotentiometer() {
     const int16_t DEADBAND = PWM_DEADBAND;  // ~2% of pot range
     
     uint16_t pulseWidth;
-    uint16_t throttlePercent;
     
     uint16_t throttlePercent;
     
@@ -160,4 +159,6 @@ void InputHandler::processPotentiometer() {
     
     // Update state machine - main loop handles sending to CAN
     SM().setThrottlePercent(throttlePercent);
+
+    Serial.println("Throttle percent in pot processing: "); Serial.println(throttlePercent);
 }

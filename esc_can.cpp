@@ -60,6 +60,8 @@ void ESCCan::process() {
 void ESCCan::sendThrottle(uint16_t pulseWidthMicros) {
     // Constrain to valid range (1020-1950µs)
     pulseWidthMicros = constrain(pulseWidthMicros, 1020, 1950);
+
+    Serial.print("[CAN] Sending throttle: "); Serial.println(pulseWidthMicros);
     
     // Map 1020-1950µs to 0-2047 (ESC working range)
     int16_t throttle = (int32_t)(pulseWidthMicros - 1020) * 2047 / (1950 - 1020);

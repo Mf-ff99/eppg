@@ -88,7 +88,7 @@ void StateMachine::setThrottle(int16_t value) {
     _control.throttle = constrain(value, Config::Throttle::MIN, Config::Throttle::MAX);
 }
 
-void StateMachine::setThrottlePercent(int percent) {
+void StateMachine:: setThrottlePercent(int percent) {
     setThrottle(Config::Throttle::MAX * percent / 100);
     Serial.print("[SM] Throttle: "); Serial.print(percent); Serial.println("%");
 }
@@ -132,12 +132,14 @@ bool StateMachine::safeToArm() const {
     }
     
     // Check ESC is responding (getting telemetry)
+    // @mark: !important! disabled for debugging purposes, enable when read to fly.
     if (!_esc.isFresh() && !isArmed()) {
         Serial.println("[SM] Cannot arm - no ESC data");
         return false;
     }
     
     // Check temperature (if we have temp data)
+    // @mark: !important! disabled for debugging purposes, enable when read to fly.
     if (_esc.tempMOS > 80 && !isArmed()) {
         Serial.println("[SM] Cannot arm - ESC overheated");
         return false;
