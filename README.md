@@ -23,11 +23,20 @@ Electric Paramotor throttle controller using DroneCAN protocol.
 | MOSI   | 11   | 
 | SCK    | 6    | Clock
 | 5v     | USB  | power
-| GND    | GND  | ground 
+| GND    |gnd-y | gnd Y
 
 ### POT pinout
 | Signal | Pin  | Notes |
 |--------|------|-------|
 | 3.3v   |3.3v  |       
-| GND    |GND   |       
-| Analog |A0(26)| 
+| GND    |gnd-y | Gnd Y      
+| Analog |A0(26)|
+
+### CAN/Power Harness
+| Signal | Pin  | Notes   |
+|--------|------|---------|
+| CAN H  | canH | rp->ESC |
+| CAN L  | canL | rp->ESC |
+| GND    | gnd  | rp->ESC |
+| GND(y) | gnd-y| rp->BEC |
+| 5v     | batt | rp->BEC | 
