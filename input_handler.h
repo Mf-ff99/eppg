@@ -31,8 +31,18 @@ private:
     void processButtons();
     void processPotentiometer();
     
-    // Button state
-    uint32_t _lastButtonPress = 0;
+    // Arm button sequence: press once, then press+hold 500ms
+    enum class ArmState { IDLE, WAIT_SECOND_PRESS, HOLDING };
+    ArmState _armState = ArmState::IDLE;
+    uint32_t _firstPressTime = 0;    // When first press was released
+    uint32_t _holdStartTime = 0;     // When second press started
+    bool _lastButtonState = HIGH;    // Previous button reading
+    
+    // Button debounce
+    uint32_t _lastButtonChange = 0;
+    static constexpr uint32_t DEBOUNCE_MS = 30;
+    static constexpr uint32_t ARM_HOLD_MS = 500;      // Hold time to arm
+    static constexpr uint32_t SECOND_PRESS_WINDOW = 1000;  // Time window for second press
     
     // Potentiometer smoothing
     int16_t _potValue = 0;

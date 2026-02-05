@@ -15,12 +15,8 @@ InputHandler& InputHandler::instance() {
 }
 
 void InputHandler::begin() {
-    // Setup button pins (future)
-    // pinMode(Pins::BTN_ARM, INPUT_PULLUP);
-    // pinMode(Pins::BTN_MODE, INPUT_PULLUP);
-    
-    // Setup potentiometer
-    // pinMode(Pins::POT, INPUT);
+    // Setup arm button with internal pull-up (button connects to GND)
+    pinMode(Pins::BTN_ARM, INPUT_PULLUP);
 }
 
 void InputHandler::process() {
@@ -103,19 +99,77 @@ void InputHandler::processSerial() {
 
 void InputHandler::processButtons() {
     uint32_t now = millis();
+    bool buttonPressed = (digitalRead(Pins::BTN_ARM) == LOW);
     
-    // Debounce check
-    if (now - _lastButtonPress < Timing::INPUT_DEBOUNCE) return;
+    // Debounce: ignore rapid changes
+    bool stateChanged = (buttonPressed != _lastButtonState);
+    if (stateChanged && (now - _lastButtonChange < DEBOUNCE_MS)) {
+        return;  // Ignore bouncing
+    }
     
-    // button handling
-    // if (digitalRead(Pins::BTN_ARM) == LOW) {
-    //     _lastButtonPress = now;
-    //     if (SM().isArmed()) {
-    //         SM().processEvent(Event::DISARM_REQUEST);
-    //     } else {
-    //         SM().processEvent(Event::ARM_REQUEST);
-    //     }
-    // }
+    // DISARM: Single press when armed (quick safety disarm)
+    if (SM().isArmed()) {
+        if (stateChanged && buttonPressed) {
+            SM().processEvent(Event::DISARM_REQUEST);
+            CAN().emergencyStop();
+            Serial.println("[BTN] Disarmed");
+        }
+        if (stateChanged) {
+            _lastButtonChange = now;
+            _lastButtonState = buttonPressed;
+        }
+        _armState = ArmState::IDLE;
+        return;
+    }
+    
+    // ARM: Double press with hold sequence
+    switch (_armState) {
+        case ArmState::IDLE:
+            // Wait for first press to be released
+            if (stateChanged && !buttonPressed) {
+                // Button was just released - first press complete
+                _firstPressTime = now;
+                _armState = ArmState::WAIT_SECOND_PRESS;
+                Serial.println("[BTN] First press - press again and hold to arm");
+            }
+            break;
+            
+        case ArmState::WAIT_SECOND_PRESS:
+            // Timeout: window expired
+            if (now - _firstPressTime > SECOND_PRESS_WINDOW) {
+                _armState = ArmState::IDLE;
+                Serial.println("[BTN] Arm cancelled - timeout");
+                break;
+            }
+            // Second press started
+            if (stateChanged && buttonPressed) {
+                _holdStartTime = now;
+                _armState = ArmState::HOLDING;
+                Serial.println("[BTN] Hold for 500ms to arm...");
+            }
+            break;
+            
+        case ArmState::HOLDING:
+            // Released before hold time - cancel
+            if (stateChanged && !buttonPressed) {
+                _armState = ArmState::IDLE;
+                Serial.println("[BTN] Arm cancelled - released too early");
+                break;
+            }
+            // Held long enough - attempt to arm!
+            if (now - _holdStartTime >= ARM_HOLD_MS) {
+                SM().processEvent(Event::ARM_REQUEST);
+                Serial.println("[BTN] ARMED!");
+                _armState = ArmState::IDLE;
+            }
+            break;
+    }
+    
+    // Update state tracking
+    if (stateChanged) {
+        _lastButtonChange = now;
+        _lastButtonState = buttonPressed;
+    }
 }
 
 void InputHandler::processPotentiometer() {
@@ -143,6 +197,11 @@ void InputHandler::processPotentiometer() {
     // Deadband at low end to prevent motor twitching at idle
     const int16_t DEADBAND = 20;  // ~2% of pot range
     
+    // Three-point calibration for non-linear pot
+    const int16_t POT_50_ADC = 57;       // ADC at physical 50%
+    const int16_t POT_85_ADC = 236;      // ADC at physical 85%
+    const int16_t POT_MAX_ADC = 1015;    // ADC at physical 100%
+    
     uint16_t pulseWidth;
     uint16_t throttlePercent;
     
@@ -151,14 +210,36 @@ void InputHandler::processPotentiometer() {
         pulseWidth = 1020;
         throttlePercent = 0;
     } else {
-        // Map DEADBAND-1023 to 1040-1475µs
-        pulseWidth = 1040 + ((_potValue - DEADBAND) * 435 / (1023 - DEADBAND));
-        throttlePercent = ((_potValue - DEADBAND) * 100) / (1023 - DEADBAND);
+        int16_t linearized;
+        
+        if (_potValue <= POT_50_ADC) {
+            // Segment 1: ADC DEADBAND-POT_50_ADC → 0-50%
+            linearized = ((_potValue - DEADBAND) * 50) / (POT_50_ADC - DEADBAND);
+        } else if (_potValue <= POT_85_ADC) {
+            // Segment 2: ADC POT_50_ADC-POT_85_ADC → 50-85%
+            linearized = 50 + ((_potValue - POT_50_ADC) * 35) / (POT_85_ADC - POT_50_ADC);
+        } else {
+            // Segment 3: ADC POT_85_ADC-POT_MAX_ADC → 85-100%
+            linearized = 85 + ((_potValue - POT_85_ADC) * 15) / (POT_MAX_ADC - POT_85_ADC);
+        }
+        
+        // Clamp to 0-100
+        if (linearized < 0) linearized = 0;
+        if (linearized > 100) linearized = 100;
+        
+        throttlePercent = linearized;
+        
+        // Map to pulse width 1040-1475µs
+        pulseWidth = 1040 + (throttlePercent * 435 / 100);
     }
     
-    // Send to ESC
+    // @mark: this is technically wrong, we should be sending the pulse width to the state machine and let it handle sending to the ESCs
     CAN().sendThrottle(pulseWidth);
     
     // Update throttle state
     SM().setThrottlePercent(throttlePercent);
+
+    Serial.print("ADC: "); Serial.print(_potValue);
+    Serial.print(" -> "); Serial.print(throttlePercent);
+    Serial.println("%");
 }

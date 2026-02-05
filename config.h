@@ -26,7 +26,7 @@ namespace Pins {
     constexpr uint8_t PWM_PIN = 27;
     
     // Buttons
-    constexpr uint8_t BTN_ARM  = 24;
+    constexpr uint8_t BTN_ARM  = 29;  // Arm/disarm button (to GND)
     constexpr uint8_t BTN_MODE = 25;
 }
 
